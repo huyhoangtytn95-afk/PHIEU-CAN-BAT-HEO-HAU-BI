@@ -1,33 +1,48 @@
+name: Build iOS IPA - Phieu Can Heo
+
+on:
+workflow_dispatch:
+push:
+branches:
+- main
+- master
+paths:
+- 'phieu_can_heo.html'
+- 'index.html'
+- 'www/index.html'
+- '.github/workflows/build_ipa.yml'
+
+jobs:
+build_ios_ipa:
+name: Dong goi PhieuCanHeo_CP.ipa tren macOS
+runs-on: macos-latest
+
 steps:
-  # Bước 1: Tải mã nguồn trong kho GitHub về máy chủ Mac đám mây
-  - name: Tải mã nguồn từ GitHub
+  - name: Tai ma nguon tu GitHub
     uses: actions/checkout@v4
 
-  # Bước 2: Cài đặt Node.js phiên bản 20 ổn định cho Capacitor
-  - name: Thiết lập Node.js 20
+  - name: Thiet lap Node.js 20
     uses: actions/setup-node@v4
     with:
       node-version: '20'
 
-  # Bước 3: Tự động tìm file phieu_can_heo.html (hoặc index.html) đưa vào thư mục www/
-  - name: Chuẩn bị thư mục web (www/index.html)
+  - name: Chuan bi thu muc web (www/index.html)
     run: |
       mkdir -p www
       if [ -f "www/index.html" ]; then
-        echo "Đã tìm thấy www/index.html"
+        echo "Da tim thay www/index.html"
       elif [ -f "phieu_can_heo.html" ]; then
         cp phieu_can_heo.html www/index.html
-        echo "Đã chép phieu_can_heo.html -> www/index.html"
+        echo "Da chep phieu_can_heo.html -> www/index.html"
       elif [ -f "index.html" ]; then
         cp index.html www/index.html
-        echo "Đã chép index.html -> www/index.html"
+        echo "Da chep index.html -> www/index.html"
       else
-        echo "LỖI: Không tìm thấy file phieu_can_heo.html hoặc index.html trong kho GitHub!"
+        echo "LOI: Khong tim thay phieu_can_heo.html trong kho GitHub!"
         exit 1
       fi
 
-  # Bước 4: Khởi tạo dự án Capacitor 6 và cấu hình thông tin App iOS
-  - name: Khởi tạo cấu hình Capacitor cho iOS
+  - name: Khoi tao cau hinh Capacitor cho iOS
     run: |
       cat << 'EOF' > package.json
       {
@@ -58,27 +73,23 @@ steps:
 
       npm install --no-audit --no-fund
 
-  # Bước 5: Tạo dự án Xcode iOS và đồng bộ giao diện HTML vào bên trong App
-  - name: Tạo dự án iOS (Xcode) & Cài đặt Pods
+  - name: Tao du an iOS (Xcode) va cai Pods
     run: |
       npx cap add ios
       npx cap sync ios
 
-      # Cập nhật tên hiển thị tiếng Việt có dấu trên màn hình iPhone và cho phép mở file Excel/PDF
       PLIST="ios/App/App/Info.plist"
       /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 'Phiếu Cân Heo'" "$PLIST" || \
         /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string 'Phiếu Cân Heo'" "$PLIST"
       /usr/libexec/PlistBuddy -c "Add :UIFileSharingEnabled bool true" "$PLIST" || true
       /usr/libexec/PlistBuddy -c "Add :LSSupportsOpeningDocumentsInPlace bool true" "$PLIST" || true
 
-      # Đảm bảo CocoaPods đã cài đầy đủ thư viện nền tảng iOS
       if [ -f "ios/App/Podfile" ]; then
         cd ios/App
         pod install
       fi
 
-  # Bước 6: Biên dịch ứng dụng iOS bằng Xcode (Chế độ Release không cần chứng chỉ để ký sau bằng Sideloadly/AltStore)
-  - name: Biên dịch ứng dụng iOS (.app) bằng Xcode
+  - name: Bien dich ung dung iOS (.app) bang Xcode
     run: |
       cd ios/App
       if [ -d "App.xcworkspace" ]; then
@@ -91,7 +102,6 @@ steps:
           CODE_SIGNING_ALLOWED=NO \
           CODE_SIGNING_REQUIRED=NO \
           CODE_SIGN_IDENTITY="" \
-          AD_HOC_CODE_SIGNING_ALLOWED=YES \
           build
       else
         xcodebuild \
@@ -103,27 +113,23 @@ steps:
           CODE_SIGNING_ALLOWED=NO \
           CODE_SIGNING_REQUIRED=NO \
           CODE_SIGN_IDENTITY="" \
-          AD_HOC_CODE_SIGNING_ALLOWED=YES \
           build
       fi
 
-  # Bước 7: Nén thư mục Payload/App.app thành file PhieuCanHeo_CP.ipa hoàn chỉnh
-  - name: Đóng gói thành file PhieuCanHeo_CP.ipa
+  - name: Dong goi thanh file PhieuCanHeo_CP.ipa
     run: |
       APP_PATH="ios/App/build/Build/Products/Release-iphoneos/App.app"
       if [ ! -d "$APP_PATH" ]; then
-        echo "LỖI: Không tìm thấy file App.app sau khi biên dịch!"
+        echo "LOI: Khong tim thay file App.app sau khi bien dich!"
         exit 1
       fi
       mkdir -p output/Payload
       cp -R "$APP_PATH" output/Payload/
       cd output
-      # Dùng cờ -y để giữ nguyên liên kết thư viện (symlink) bên trong gói iOS
       zip -r -y PhieuCanHeo_CP.ipa Payload
       ls -lh PhieuCanHeo_CP.ipa
 
-  # Bước 8: Xuất file .ipa lên mục Artifacts của GitHub để tải về máy Windows
-  - name: Tải lên file PhieuCanHeo_CP.ipa để download
+  - name: Tai len file PhieuCanHeo_CP.ipa de download
     uses: actions/upload-artifact@v4
     with:
       name: PhieuCanHeo-iPhone-IPA
